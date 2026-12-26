@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 
 from fastapi import HTTPException, status
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
@@ -114,7 +114,9 @@ async def update_order_status(
                 detail=f"Cannot transition order from {order.status} to {requested}",
             )
         order.status = requested
-        if requested == OrderStatus.CANCELLED and order.rider_id:
+        if requested in {OrderStatus.DELIVERED, OrderStatus.CANCELLED} and order.rider_id:
+            # Release the occupied slot exactly once, inside the same transaction as
+            # the terminal transition. Repeated transitions are rejected above.
             rider = await session.scalar(select(Actor).where(Actor.id == order.rider_id).with_for_update())
             if rider is not None and rider.active_load > 0:
                 rider.active_load -= 1
@@ -216,20 +218,18 @@ async def create_dispatch_offer(order_id: str) -> str | None:
                     select(DispatchOffer.rider_id).where(DispatchOffer.order_id == order.id)
                 )
             )
-            candidates: list[str] = []
-            for radius in (3, 8, 20):
-                found = await client.geosearch(
-                    "tomato:active-riders",
-                    longitude=order.pickup_longitude,
-                    latitude=order.pickup_latitude,
-                    radius=radius,
-                    unit="km",
-                    sort="ASC",
-                )
-                candidates.extend(str(candidate) for candidate in found)
-                if candidates:
-                    break
-            for rider_id in dict.fromkeys(candidates):
+            # Search the entire configured radius in distance order. A closer
+            # offline, full, or previously offered rider must not hide a farther
+            # available rider.
+            candidates = await client.geosearch(
+                "tomato:active-riders",
+                longitude=order.pickup_longitude,
+                latitude=order.pickup_latitude,
+                radius=20,
+                unit="km",
+                sort="ASC",
+            )
+            for rider_id in dict.fromkeys(str(candidate) for candidate in candidates):
                 if rider_id in already_offered:
                     continue
                 online = await client.exists(f"tomato:rider:{rider_id}:online")
@@ -238,7 +238,18 @@ async def create_dispatch_offer(order_id: str) -> str | None:
                 rider = await session.scalar(
                     select(Actor).where(Actor.id == rider_id).with_for_update(skip_locked=True)
                 )
-                if rider is None or rider.role != Role.RIDER or rider.active_load >= rider.capacity:
+                if rider is None or rider.role != Role.RIDER:
+                    continue
+                # The row lock serializes simultaneous dispatchers selecting the
+                # same rider; pending offers reserve slots as well as active orders.
+                pending_count = await session.scalar(
+                    select(func.count()).select_from(DispatchOffer).where(
+                        DispatchOffer.rider_id == rider.id,
+                        DispatchOffer.status == OfferStatus.PENDING,
+                        DispatchOffer.expires_at > datetime.now(UTC),
+                    )
+                )
+                if rider.active_load + pending_count >= rider.capacity:
                     continue
                 offer = DispatchOffer(
                     order_id=order.id,
@@ -250,6 +261,11 @@ async def create_dispatch_offer(order_id: str) -> str | None:
                 offer_id = offer.id
                 break
             else:
+                # Capacity or presence can change after this dispatch attempt.
+                # Retry asynchronously; each attempt rechecks durable order state.
+                from app.worker import celery_app
+
+                celery_app.send_task("tomato.dispatch_order", [order_id], countdown=5)
                 return None
     await publish_order(order_id, {"type": "dispatch.offer_created", "offer_id": offer_id})
     from app.worker import celery_app

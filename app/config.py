@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     bootstrap_admin_password: str | None = Field(default=None, min_length=10)
     location_ttl_seconds: int = 60
     offer_ttl_seconds: int = 30
+    rate_limit_per_minute: int = Field(default=12000, ge=1)
 
 
 @lru_cache

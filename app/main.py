@@ -95,7 +95,7 @@ async def fixed_window_rate_limit(request: Request, call_next):
         count = await redis_client().incr(key)
         if count == 1:
             await redis_client().expire(key, 60)
-        if count > 300:
+        if count > settings().rate_limit_per_minute:
             return api_error(429, "rate_limited", "Too many requests; retry in a minute")
     except Exception:
         # Redis is a performance dependency here; it must not make an order API unavailable.
