@@ -78,7 +78,11 @@ The contract used by automated evaluation is preserved:
 | M4 queued dispatch, expiry and lock-safe acceptance | implemented | payment-to-offer-to-accept smoke test |
 | M5 SSE tracking with rider location and ETA | implemented | `GET /api/orders/{id}/track` snapshot and updates |
 | M6 signed, replay-safe payment webhook | implemented | valid, forged and repeated event checks |
-| M7 grounded support and delay classification | implemented | `POST /api/support/ask` against the caller's order |
+| M7 grounded support and delay classification | partial: deterministic, not AI tool calling | Returns order-based answers; AI integration and end-to-end evaluation remain outstanding |
+
+The verification claims above were reported in a previous local session and have not yet been
+reproduced on the current deployment. Unit tests using fakes cover capacity release, worker
+loop reuse and candidate selection; they do not establish race safety or load performance.
 
 There are intentionally no committed shared test credentials. For local API testing, call
 `POST /api/eval/actors` only when `ENABLE_EVAL_ENDPOINTS=true`; it creates short-lived
@@ -109,5 +113,11 @@ delay classification.
 
 ## Next engineering steps
 
-The deployment version should replace startup `create_all` with versioned Alembic migrations, add metrics around queue lag and offer acceptance, and introduce a route-aware batching scorer only after capacity invariants have production monitoring.
+A small host can run the API and a separate Celery process using `python -m app.entrypoint`.
+Set the deployment URLs to PostgreSQL and Redis, expose the HTTP port, and make sure the
+queue worker stays alive. A deployment has not yet been independently verified.
+
+Replace startup `create_all` with versioned Alembic migrations; add real AI tool calling;
+verify the load and race tests on the live host; and implement and test surge-aware routing
+and route-aware batching before claiming those bonus features.
 
