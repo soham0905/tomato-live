@@ -68,6 +68,45 @@ The contract used by automated evaluation is preserved:
 - `POST /api/payments/webhook` with `X-Signature: t=<seconds>,v1=<hmac>`
 - `GET /api/orders/{id}/track` for SSE
 
+## Feature status and verification
+
+| Requirement | Status | Local verification |
+| --- | --- | --- |
+| M1 roles, JWT, validation, consistent errors | implemented | register/login and protected-route checks |
+| M2 payment-gated state machine and idempotency | implemented | repeated order key and illegal transition checks |
+| M3 Redis GEO rider locations and 60-second presence | implemented | rider location endpoint and Redis TTL |
+| M4 queued dispatch, expiry and lock-safe acceptance | implemented | payment-to-offer-to-accept smoke test |
+| M5 SSE tracking with rider location and ETA | implemented | `GET /api/orders/{id}/track` snapshot and updates |
+| M6 signed, replay-safe payment webhook | implemented | valid, forged and repeated event checks |
+| M7 grounded support and delay classification | implemented | `POST /api/support/ask` against the caller's order |
+
+There are intentionally no committed shared test credentials. For local API testing, call
+`POST /api/eval/actors` only when `ENABLE_EVAL_ENDPOINTS=true`; it creates short-lived
+evaluation actors and returns their JWTs. For a manually configured admin login, set
+`BOOTSTRAP_ADMIN_EMAIL` and `BOOTSTRAP_ADMIN_PASSWORD` in the deployment environment.
+
+## Test and simulator commands
+
+```powershell
+# Contract and concurrency-focused tests (inside a development environment)
+$env:TOMATO_TEST_BASE_URL='http://localhost:8001'; pytest -m integration
+
+# Generates configurable evaluation traffic against a running local or deployed API
+python scripts/simulate_load.py --base-url http://localhost:8001 --riders 100 --orders 200
+```
+
+The simulator uses the evaluation endpoint, sends real location pings and payment webhooks,
+then reports created orders and accepted assignments. Do not enable that endpoint in a
+public production environment other than the evaluator deployment.
+
+## AI usage log
+
+AI assistance was used for design review, test planning, documentation drafting and code
+explanations. Every generated change must be reviewed, tested and understood by the submitter
+before it is shipped. The runtime support endpoint does not invent order facts: it reads the
+authoritative order and rider-location stores and returns a status-specific answer with a
+delay classification.
+
 ## Next engineering steps
 
 The deployment version should replace startup `create_all` with versioned Alembic migrations, add metrics around queue lag and offer acceptance, and introduce a route-aware batching scorer only after capacity invariants have production monitoring.

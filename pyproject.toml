@@ -34,6 +34,7 @@ dev = [
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = ["integration: requires a running API, PostgreSQL, Redis and Celery worker"]
 
 [tool.ruff]
 line-length = 100

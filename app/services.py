@@ -208,6 +208,14 @@ async def create_dispatch_offer(order_id: str) -> str | None:
             )
             if existing is not None:
                 return existing.id
+            # A timeout must advance through the candidate list instead of repeatedly
+            # offering the same order to the same rider.  Previous offers remain the
+            # durable audit trail for that decision.
+            already_offered = set(
+                await session.scalars(
+                    select(DispatchOffer.rider_id).where(DispatchOffer.order_id == order.id)
+                )
+            )
             candidates: list[str] = []
             for radius in (3, 8, 20):
                 found = await client.geosearch(
@@ -222,6 +230,8 @@ async def create_dispatch_offer(order_id: str) -> str | None:
                 if candidates:
                     break
             for rider_id in dict.fromkeys(candidates):
+                if rider_id in already_offered:
+                    continue
                 online = await client.exists(f"tomato:rider:{rider_id}:online")
                 if not online:
                     continue

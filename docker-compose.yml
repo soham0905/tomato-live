@@ -10,6 +10,8 @@ x-app-env: &app-env
   JWT_SECRET: ${JWT_SECRET:-local-only-change-before-deploying-please}
   PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-local-webhook-secret}
   ENABLE_EVAL_ENDPOINTS: ${ENABLE_EVAL_ENDPOINTS:-true}
+  LOCATION_TTL_SECONDS: ${LOCATION_TTL_SECONDS:-60}
+  OFFER_TTL_SECONDS: ${OFFER_TTL_SECONDS:-30}
 
 services:
   db:
