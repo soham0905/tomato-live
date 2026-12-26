@@ -2,6 +2,12 @@
 
 Tomato Live is a backend for payment-gated food orders, rider dispatch, and live delivery tracking. It is designed around one important boundary: requests record facts quickly, while Celery workers perform rider selection outside the request lifecycle.
 
+## Live deployment
+
+- API: https://tomato-live-production-eb73bcf4.up.railway.app
+- Swagger / OpenAPI documentation: https://tomato-live-production-eb73bcf4.up.railway.app/docs
+- Health check: https://tomato-live-production-eb73bcf4.up.railway.app/health
+
 ## Running locally
 
 Requirements: Docker Desktop with Linux containers enabled.
